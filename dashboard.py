@@ -5,6 +5,7 @@ import streamlit as st
 
 from src.api import PolymarketClient
 from src.config import SCANNER_CONFIG
+from src.logger import get_whale_logger
 from src.models import ScannerConfig
 from src.scanner import MarketScanner
 from src.ui import LiveFeedRenderer, MarketCardRenderer, SidebarRenderer, TradeTableRenderer
@@ -73,7 +74,7 @@ class Dashboard:
             df = scanner.scan(raw_data)
             
             if not df.empty:
-                df = df.sort_values(by="Market Vol", ascending=False)
+                df = df.sort_values(by="Price", ascending=False)
                 
                 for i, (idx, row) in enumerate(df.iterrows()):
                     if MarketCardRenderer.render(row, i):
@@ -87,6 +88,16 @@ class Dashboard:
         """Render the trade inspector panel."""
         st.subheader("🔬 Trade Inspector")
         
+        # Filter controls
+        min_trade_size = st.slider(
+            "Min Trade Size (USD)",
+            min_value=0,
+            max_value=10000,
+            value=0,
+            step=100,
+            help="Filter out trades smaller than this USD value"
+        )
+        
         if st.session_state.selected_market is not None:
             sel = st.session_state.selected_market
             st.info(f"Inspecting: {sel['Outcome']} on '{sel['Question']}'")
@@ -95,7 +106,7 @@ class Dashboard:
                 trades = self.client.fetch_trades(sel['Condition ID'], sel['Asset ID'])
                 
                 if trades:
-                    renderer = TradeTableRenderer(whale_threshold)
+                    renderer = TradeTableRenderer(whale_threshold, min_trade_size)
                     renderer.render(trades, sel['Slug'])
                 else:
                     st.warning("No recent trades found for this specific outcome.")
@@ -107,11 +118,16 @@ class Dashboard:
     def _render_live_feed(self) -> None:
         """Render live trade feed in sidebar with auto-refresh."""
         
-        @st.fragment(run_every=1)
+        @st.fragment(run_every=5)
         def live_feed_fragment() -> None:
             try:
                 trades = self.client.fetch_recent_trades(limit=20)
                 whale_threshold = st.session_state.get('whale_threshold', self.config.whale_trade_size)
+                
+                # Log whale trades to file
+                logger = get_whale_logger()
+                logger.log_trades(trades, whale_threshold)
+                
                 feed_renderer = LiveFeedRenderer(whale_threshold)
                 feed_renderer.render_content(trades)
             except RuntimeError:

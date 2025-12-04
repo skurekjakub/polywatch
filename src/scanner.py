@@ -1,10 +1,32 @@
 """Market scanning and filtering logic."""
 import json
+import re
 from typing import Any
 
 import pandas as pd
 
 from src.models import Opportunity
+
+
+# Patterns for spam/gambling markets to filter out
+SPAM_PATTERNS = [
+    r"bitcoin.*reach.*\$[\d,]+",        # "Will Bitcoin reach $X"
+    r"btc.*reach.*\$[\d,]+",            # "Will BTC reach $X"
+    r"bitcoin.*hit.*\$[\d,]+",          # "Will Bitcoin hit $X"
+    r"btc.*hit.*\$[\d,]+",              # "Will BTC hit $X"
+    r"bitcoin.*above.*\$[\d,]+",        # "Bitcoin above $X"
+    r"bitcoin.*below.*\$[\d,]+",        # "Bitcoin below $X"
+    r"btc.*above.*\$[\d,]+",            # "BTC above $X"
+    r"btc.*below.*\$[\d,]+",            # "BTC below $X"
+    r"ethereum.*reach.*\$[\d,]+",       # ETH price predictions
+    r"eth.*reach.*\$[\d,]+",
+    r"bitcoin up or down",              # BTC up/down gambling
+    r"btc.?up.?down",                   # BTC updown variations
+    r"15min.*btc",                      # 15-minute BTC bets
+    r"btc.*15.*min",
+]
+
+SPAM_REGEX = re.compile("|".join(SPAM_PATTERNS), re.IGNORECASE)
 
 
 class MarketScanner:
@@ -49,12 +71,26 @@ class MarketScanner:
         """Scan a single event for opportunities."""
         opportunities = []
         slug = event.get('slug')
+        title = event.get('title', '')
+        
+        # Skip spam/gambling markets
+        if self._is_spam_market(title):
+            return opportunities
         
         for market in event.get('markets', []):
+            # Also check market question for spam
+            question = market.get('question', '')
+            if self._is_spam_market(question):
+                continue
+            
             for opp in self._scan_market(market, slug):
                 opportunities.append(opp)
         
         return opportunities
+    
+    def _is_spam_market(self, text: str) -> bool:
+        """Check if market title/question matches spam patterns."""
+        return bool(SPAM_REGEX.search(text))
     
     def _scan_market(self, market: dict[str, Any], slug: str | None) -> list[Opportunity]:
         """Scan a single market for opportunities."""

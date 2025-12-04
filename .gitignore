@@ -29,3 +29,4 @@ Thumbs.db
 # Local dev
 *.log
 .env
+whale_trades.md

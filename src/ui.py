@@ -49,9 +49,6 @@ class SidebarRenderer:
                 step=100,
                 help="Highlight trades above this USD value as whale trades"
             )
-            
-            st.divider()
-            st.caption(f"Auto-refresh: {self.refresh_seconds}s")
         
         return min_volume, max_odds, whale_threshold
 
@@ -131,12 +128,13 @@ class MarketCardRenderer:
             True if the Deep Dive button was clicked
         """
         with st.container():
-            c1, c2, c3, c4 = st.columns([3, 1, 1, 1])
+            c1, c2, c3, c4, c5 = st.columns([3, 1, 1, 1, 0.3])
             c1.markdown(f"**{row['Question']}**")
             c2.caption(f"Outcome: {row['Outcome']}")
             c3.caption(f"Price: {row['Price']:.3f}¢")
+            c4.caption(f"Vol: ${row['Market Vol']:,.0f}")
             
-            clicked = c4.button("🔍 Deep Dive", key=f"btn_{index}")
+            clicked = c5.button("🔍", key=f"btn_{index}")
             st.divider()
             return clicked
 
@@ -144,12 +142,20 @@ class MarketCardRenderer:
 class TradeTableRenderer:
     """Renders trade tables with whale highlighting."""
     
-    def __init__(self, whale_threshold: int) -> None:
+    def __init__(self, whale_threshold: int, min_trade_size: int = 0) -> None:
         self.whale_threshold: int = whale_threshold
+        self.min_trade_size: int = min_trade_size
     
     def render(self, trades: list[dict[str, Any]], slug: str) -> None:
         """Render the trade inspector table with whale highlighting."""
         trade_rows = self._parse_trades(trades)
+        
+        # Filter by minimum trade size
+        trade_rows = [t for t in trade_rows if t.volume_usd >= self.min_trade_size]
+        
+        if not trade_rows:
+            st.warning(f"No trades above ${self.min_trade_size:,} filter.")
+            return
         
         trade_data = [{
             "Time": t.time,
@@ -163,7 +169,7 @@ class TradeTableRenderer:
         
         st.dataframe(
             tdf.style.apply(self._highlight_row, axis=1),
-            use_container_width=True,
+            width="stretch",
             hide_index=True
         )
         

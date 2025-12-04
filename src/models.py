@@ -13,7 +13,7 @@ class APIConfig:
 class ScannerConfig:
     """Scanner threshold configuration."""
     min_market_volume: int = 1000      # Market must have >$1k volume to be scanned
-    whale_trade_size: int = 5000       # Highlight individual trades larger than this USD
+    whale_trade_size: int = 2000       # Highlight individual trades larger than this USD
     max_price_odds: float = 0.05       # "Underdog" threshold (e.g. 5 cents)
     refresh_seconds: int = 30          # Cache TTL for API data
 
