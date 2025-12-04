@@ -5,7 +5,7 @@ from typing import Any
 
 import pandas as pd
 
-from src.models import Opportunity
+from src.models.opportunity import Opportunity
 
 
 # Patterns for spam/gambling markets to filter out

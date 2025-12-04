@@ -4,7 +4,7 @@ from typing import Any
 import requests
 
 from src.config import API_CONFIG
-from src.models import APIConfig
+from src.models.api_config import APIConfig
 
 
 class PolymarketClient:

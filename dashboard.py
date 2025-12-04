@@ -5,10 +5,14 @@ import streamlit as st
 
 from src.api import PolymarketClient
 from src.config import SCANNER_CONFIG
-from src.logger import get_whale_logger
-from src.models import ScannerConfig
+from src.logging.service import get_logging_service
+from src.models.scanner_config import ScannerConfig
 from src.scanner import MarketScanner
-from src.ui import LiveFeedRenderer, MarketCardRenderer, SidebarRenderer, TradeTableRenderer
+from src.ui.header_renderer import HeaderRenderer
+from src.ui.live_feed_renderer import LiveFeedRenderer
+from src.ui.market_card_renderer import MarketCardRenderer
+from src.ui.sidebar_renderer import SidebarRenderer
+from src.ui.trade_table_renderer import TradeTableRenderer
 
 
 class Dashboard:
@@ -43,9 +47,21 @@ class Dashboard:
         
         # Store whale_threshold in session state for live feed fragment
         st.session_state.whale_threshold = whale_threshold
+        st.session_state.max_odds = max_odds / 100  # Convert percentage to decimal
         
         # Render live feed in sidebar
         self._render_live_feed()
+        
+        # Fetch data once and reuse
+        raw_data = None
+        df = None
+        try:
+            raw_data = self._get_markets()
+            scanner = MarketScanner(min_volume, max_odds)
+            df = scanner.scan(raw_data)
+            HeaderRenderer.render(raw_data, len(df), max_odds)
+        except RuntimeError:
+            pass
         
         st.markdown(
             f"Scanning for volume spikes on outcomes with "
@@ -56,22 +72,24 @@ class Dashboard:
         col1, col2 = st.columns([2, 1])
         
         with col1:
-            self._render_scanner(min_volume, max_odds)
+            self._render_scanner(min_volume, max_odds, df)
         
         with col2:
             self._render_trade_inspector(whale_threshold)
     
-    def _render_scanner(self, min_volume: int, max_odds: int) -> None:
+    def _render_scanner(self, min_volume: int, max_odds: int, df: Any = None) -> None:
         """Render the market scanner panel."""
         st.subheader("📡 Live Scanner")
         
         if st.button("Refresh Scanner"):
             st.cache_data.clear()
+            st.rerun()
         
         try:
-            raw_data = self._get_markets()
-            scanner = MarketScanner(min_volume, max_odds)
-            df = scanner.scan(raw_data)
+            if df is None:
+                raw_data = self._get_markets()
+                scanner = MarketScanner(min_volume, max_odds)
+                df = scanner.scan(raw_data)
             
             if not df.empty:
                 df = df.sort_values(by="Price", ascending=False)
@@ -123,10 +141,11 @@ class Dashboard:
             try:
                 trades = self.client.fetch_recent_trades(limit=20)
                 whale_threshold = st.session_state.get('whale_threshold', self.config.whale_trade_size)
+                max_odds = st.session_state.get('max_odds', self.config.max_price_odds)
                 
-                # Log whale trades to file
-                logger = get_whale_logger()
-                logger.log_trades(trades, whale_threshold)
+                # Log whale and underdog trades
+                logger = get_logging_service()
+                logger.log_trades(trades, whale_threshold, max_odds)
                 
                 feed_renderer = LiveFeedRenderer(whale_threshold)
                 feed_renderer.render_content(trades)
